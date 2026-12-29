@@ -99,7 +99,8 @@
     <span class="pill"><a href="../">Back to index</a></span>
   </footer>
 
-  <script>
+  <script type="module">
+    import {parseDiagnosticInput} from './input-parser.mjs';
     const canvas = document.getElementById('scene');
     const ctx = canvas.getContext('2d');
     const statusEl = document.getElementById('status');
@@ -180,22 +181,14 @@
       const fails = rows.filter(e => !e.patch_success).length, successes = rows.length - fails, fallback = rows.filter(e => String(e.qrrg_event||'').includes('fallback') || e.patch_type === 'fallback').length;
       label(`events: ${rows.length}`, 880, 132, colors.text, 15); label(`success: ${successes}`, 880, 164, colors.inside, 15); label(`fail/reject: ${fails}`, 880, 196, colors.red, 15); label(`fallback: ${fallback}`, 880, 228, colors.violet, 15);
     }
-    function parseJsonl(text) { return text.split(/\r?\n/).map(x => x.trim()).filter(Boolean).map(line => JSON.parse(line)); }
     function loadText(text, name='local file') {
       try {
-        const trimmed = text.trim();
-        if (!trimmed) throw new Error('Empty file');
-        const lowerName = String(name).toLowerCase();
-        const looksLikeJsonl = lowerName.endsWith('.jsonl') || /\n\s*\{/.test(trimmed);
-        if (!looksLikeJsonl) {
-          const obj = JSON.parse(trimmed);
-          if (obj.schema_version === 'spec005_culling_scene_v0') { drawSpec(obj); setStatus(`Loaded ${name}: SPEC-005 scene with ${(obj.objects||[]).length} objects.`, 'ok'); return; }
-          if (Array.isArray(obj) && obj.length && obj.every(e => e.schema_version === 'qrrg_repair_event_v0' || e.qrrg_event || e.patch_type)) { drawQrrg(obj); setStatus(`Loaded ${name}: Q-RRG event array with ${obj.length} events.`, 'ok'); return; }
-          throw new Error(`Unsupported JSON schema_version: ${obj.schema_version || 'missing'}`);
+        const {kind, value} = parseDiagnosticInput(text, name);
+        if (kind === 'scene') {
+          drawSpec(value); setStatus(`Loaded ${name}: SPEC-005 scene with ${(value.objects||[]).length} objects.`, 'ok');
+        } else {
+          drawQrrg(value); setStatus(`Loaded ${name}: Q-RRG ${kind} with ${value.length} events.`, 'ok');
         }
-        const events = parseJsonl(trimmed);
-        if (events.length && events.every(e => e.schema_version === 'qrrg_repair_event_v0' || e.qrrg_event || e.patch_type)) { drawQrrg(events); setStatus(`Loaded ${name}: Q-RRG event log with ${events.length} events.`, 'ok'); return; }
-        throw new Error('Unsupported JSONL event shape');
       } catch (err) { setStatus(`Could not load ${name}: ${err.message}`, 'bad'); drawBase('Load failed'); }
     }
     async function loadRepoSample() {
